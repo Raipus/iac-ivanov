@@ -115,42 +115,85 @@ terraform-validate:
     - terraform -chdir=hw-02 init -backend=false
     - terraform -chdir=hw-02 validate
 
-.tf-state:
+.tf-env:
   image:
     name: hashicorp/terraform:1.15.8
-    entrypoint: [""]          # иначе GitLab выполнит «terraform cd work-06»
+    entrypoint: [""]
   before_script:
-    - cd work-06
-    # ключ сервисного аккаунта из третьей работы; суффикс — ваше окружение
+    # Переходим в каталог домашней работы №3
+    - cd hw-03
+
+    # Ключ сервисного аккаунта Yandex Cloud
     - export YC_SERVICE_ACCOUNT_KEY_FILE="$YC_KEY_LAB"
-    # ~/.terraformrc в контейнере нет: зеркало провайдеров настраивается здесь
+
+    # Настройка зеркала Terraform-провайдеров
     - |
-      cat > /tmp/terraformrc <<EOF
+      cat > /tmp/terraformrc <<'EOF'
       provider_installation {
-        network_mirror { url = "https://terraform-mirror.yandexcloud.net/"
-                        include = ["registry.terraform.io/*/*"] }
-        direct { exclude = ["registry.terraform.io/*/*"] }
+        network_mirror {
+          url     = "https://terraform-mirror.yandexcloud.net/"
+          include = ["registry.terraform.io/*/*"]
+        }
+        direct {
+          exclude = ["registry.terraform.io/*/*"]
+        }
       }
       EOF
     - export TF_CLI_CONFIG_FILE=/tmp/terraformrc
-    - terraform init -input=false
 
-plan:
-  extends: .tf-state
+    # Инициализация отдельного состояния окружения
+    - terraform init -input=false -reconfigure -backend-config="env/${ENV}.backend"
+
+plan:sandbox:
+  extends: .tf-env
   stage: plan
+  variables:
+    ENV: sandbox
   script:
-    - terraform plan -input=false -out=plan.tfplan
+    - terraform plan -input=false -var-file="env/${ENV}.tfvars" -out=plan.tfplan
     - terraform show -no-color plan.tfplan
   artifacts:
     paths:
-      - work-06/plan.tfplan
+      - hw-03/plan.tfplan
     expire_in: 1 day
 
-apply:
-  extends: .tf-state
+plan:lab:
+  extends: .tf-env
+  stage: plan
+  variables:
+    ENV: lab
+  script:
+    - terraform plan -input=false -var-file="env/${ENV}.tfvars" -out=plan.tfplan
+    - terraform show -no-color plan.tfplan
+  artifacts:
+    paths:
+      - hw-03/plan.tfplan
+    expire_in: 1 day
+
+apply:sandbox:
+  extends: .tf-env
   stage: apply
-  when: manual
-  allow_failure: false
-  resource_group: ivanov-01-stend
+  variables:
+    ENV: sandbox
+  needs:
+    - job: plan:sandbox
+      artifacts: true
   script:
     - terraform apply -input=false plan.tfplan
+  when: manual
+  allow_failure: false
+  resource_group: ivanov-01-hw03-sandbox
+
+apply:lab:
+  extends: .tf-env
+  stage: apply
+  variables:
+    ENV: lab
+  needs:
+    - job: plan:lab
+      artifacts: true
+  script:
+    - terraform apply -input=false plan.tfplan
+  when: manual
+  allow_failure: false
+  resource_group: ivanov-01-hw03-lab
