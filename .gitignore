@@ -13,8 +13,10 @@ cloud-init.yaml
 # состояние Terraform: содержит идентификаторы и секреты
 *.tfstate
 *.tfstate.*
+*.tfplan
 # скачанные провайдеры: восстанавливаются командой init
 .terraform/
+**/.terraform/
 
 # значения с секретами
 *.auto.tfvars
