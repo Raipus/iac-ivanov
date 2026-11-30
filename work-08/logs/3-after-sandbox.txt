@@ -1,0 +1,32 @@
+nikita@Apollon:~/iac-ivanov/work-08$ curl -fsS http://84.201.180.216:8003/
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>ivanov-01</title>
+</head>
+<body>
+  <h1>labwork</h1>
+  <p>Префикс: ivanov-01</p>
+  <p>Окружение: lab</p>
+  <p>Узел: web-2</p>
+  <p>Системное имя узла: ivanov-01-web-2</p>
+  <p>Редакция: 1</p>
+</body>
+</html>
+nikita@Apollon:~/iac-ivanov/work-08$ curl -fsS http://153.51.164.123:8003/
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>ivanov-01</title>
+</head>
+<body>
+  <h1>labwork</h1>
+  <p>Префикс: ivanov-01</p>
+  <p>Окружение: sandbox</p>
+  <p>Узел: web-1</p>
+  <p>Системное имя узла: ivanov-01-web-1</p>
+  <p>Редакция: 2</p>
+</body>
+</html>

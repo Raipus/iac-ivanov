@@ -20,3 +20,5 @@ cloud-init.yaml
 
 # значения с секретами
 *.auto.tfvars
+
+/work-08/terraform.tfvars
