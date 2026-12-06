@@ -115,85 +115,48 @@ terraform-validate:
     - terraform -chdir=hw-02 init -backend=false
     - terraform -chdir=hw-02 validate
 
-.tf-env:
+
+# ---------- Практическая работа 9: проверки и план ----------
+
+gitleaks:
+  stage: proverka
   image:
-    name: hashicorp/terraform:1.15.8
+    name: zricethezav/gitleaks:v8.30.1
     entrypoint: [""]
-  before_script:
-    # Переходим в каталог домашней работы №3
-    - cd hw-03
+  variables:
+    GIT_DEPTH: 0
+  script:
+    - gitleaks detect --source . --no-banner --redact --verbose --log-opts="$CI_COMMIT_SHA"
 
-    # Ключ сервисного аккаунта Yandex Cloud
+tflint:
+  stage: proverka
+  image:
+    name: ghcr.io/terraform-linters/tflint:v0.64.0
+    entrypoint: [""]
+  script:
+    - tflint --chdir=work-09
+
+checkov:
+  stage: proverka
+  image:
+    name: bridgecrew/checkov:3.3.9
+    entrypoint: [""]
+  script:
+    - checkov -d work-09 --framework terraform --compact
+
+tfsec:
+  stage: proverka
+  image:
+    name: aquasec/tfsec:v1.28.14
+    entrypoint: [""]
+  script:
+    - tfsec work-09
+
+plan:work-09:
+  extends: .terraform
+  stage: plan
+  needs: []
+  script:
     - export YC_SERVICE_ACCOUNT_KEY_FILE="$YC_KEY_LAB"
-
-    # Настройка зеркала Terraform-провайдеров
-    - |
-      cat > /tmp/terraformrc <<'EOF'
-      provider_installation {
-        network_mirror {
-          url     = "https://terraform-mirror.yandexcloud.net/"
-          include = ["registry.terraform.io/*/*"]
-        }
-        direct {
-          exclude = ["registry.terraform.io/*/*"]
-        }
-      }
-      EOF
-    - export TF_CLI_CONFIG_FILE=/tmp/terraformrc
-
-    # Инициализация отдельного состояния окружения
-    - terraform init -input=false -reconfigure -backend-config="env/${ENV}.backend"
-
-plan:sandbox:
-  extends: .tf-env
-  stage: plan
-  variables:
-    ENV: sandbox
-  script:
-    - terraform plan -input=false -var-file="env/${ENV}.tfvars" -out=plan.tfplan
-    - terraform show -no-color plan.tfplan
-  artifacts:
-    paths:
-      - hw-03/plan.tfplan
-    expire_in: 1 day
-
-plan:lab:
-  extends: .tf-env
-  stage: plan
-  variables:
-    ENV: lab
-  script:
-    - terraform plan -input=false -var-file="env/${ENV}.tfvars" -out=plan.tfplan
-    - terraform show -no-color plan.tfplan
-  artifacts:
-    paths:
-      - hw-03/plan.tfplan
-    expire_in: 1 day
-
-apply:sandbox:
-  extends: .tf-env
-  stage: apply
-  variables:
-    ENV: sandbox
-  needs:
-    - job: plan:sandbox
-      artifacts: true
-  script:
-    - terraform apply -input=false plan.tfplan
-  when: manual
-  allow_failure: false
-  resource_group: ivanov-01-hw03-sandbox
-
-apply:lab:
-  extends: .tf-env
-  stage: apply
-  variables:
-    ENV: lab
-  needs:
-    - job: plan:lab
-      artifacts: true
-  script:
-    - terraform apply -input=false plan.tfplan
-  when: manual
-  allow_failure: false
-  resource_group: ivanov-01-hw03-lab
+    - terraform -chdir=work-09 init -input=false
+    - terraform -chdir=work-09 plan -input=false
