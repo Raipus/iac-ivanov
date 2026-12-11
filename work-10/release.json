@@ -1,0 +1,9 @@
+{
+  "prefix": "ivanov-01",
+  "word": "labwork",
+  "port": 8003,
+  "nodes": {
+    "web-1": {"env": "sandbox", "revision": "2"},
+    "web-2": {"env": "lab", "revision": "1"}
+  }
+}
