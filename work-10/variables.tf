@@ -36,13 +36,3 @@ variable "admin_cidr" {
     error_message = "Нужен один адрес: x.x.x.x/32."
   }
 }
-
-variable "ssh_port" {
-  description = "SSH порт приложения"
-  type        = number
-}
-
-variable "ci_public_key" {
-  description = "Открытый SSH-ключ CI/CD"
-  type        = string
-}
