@@ -10,6 +10,12 @@ users:
       - ${ci_key}
 
 write_files:
+  - path: /etc/tmpfiles.d/p10-sshd.conf
+    owner: root:root
+    permissions: '0644'
+    content: |
+      d /run/sshd 0755 root root -
+
   - path: /etc/ssh/sshd_config.d/50-p10-port.conf
     owner: root:root
     permissions: '0644'
@@ -17,6 +23,7 @@ write_files:
       Port ${ssh_port}
 
 runcmd:
+  - ["systemd-tmpfiles", "--create", "/etc/tmpfiles.d/p10-sshd.conf"]
   - ["/usr/sbin/sshd", "-t"]
   - ["systemctl", "daemon-reload"]
   - ["systemctl", "restart", "ssh.socket"]
