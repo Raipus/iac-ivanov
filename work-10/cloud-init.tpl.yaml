@@ -23,7 +23,10 @@ write_files:
       Port ${ssh_port}
 
 runcmd:
-  - ["systemd-tmpfiles", "--create", "/etc/tmpfiles.d/p10-sshd.conf"]
-  - ["/usr/sbin/sshd", "-t"]
-  - ["systemctl", "daemon-reload"]
-  - ["systemctl", "restart", "ssh.socket"]
+  - [systemd-tmpfiles, --create, /etc/tmpfiles.d/p10-sshd.conf]
+  - [/usr/sbin/sshd, -t]
+  - [systemctl, disable, --now, ssh.socket]
+  - [rm, -f, /etc/systemd/system/ssh.service.d/00-socket.conf]
+  - [rm, -f, /etc/systemd/system/ssh.socket.d/addresses.conf]
+  - [systemctl, daemon-reload]
+  - [systemctl, enable, --now, ssh.service]
