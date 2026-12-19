@@ -4,6 +4,8 @@ default:
 
 stages:
   - proverka
+  - backup
+  - restore-check
   - stend
   - plan
   - apply
@@ -14,6 +16,7 @@ stages:
 
 include:
   - local: /work-10/pipeline.yml
+  - local: /hw-05/pipeline.yml
 
 
 # проверка скриптов с правилами запуска

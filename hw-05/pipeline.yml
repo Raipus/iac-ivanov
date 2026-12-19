@@ -1,0 +1,177 @@
+
+variables:
+  HW5_PREFIX: "ivanov-01"
+  HW5_WORD: "labwork"
+  HW5_PORT: "8003"
+  HW5_OMIT_TICKET: "false"
+
+# Создание резервной копии
+backup:
+  stage: backup
+  image: python:3.12-alpine
+
+  script:
+    - |
+      set -eu
+
+      mkdir -p service-data control artifacts
+
+      # Формируем номер и содержимое заявки
+      TICKET_NAME="ticket-${CI_PIPELINE_ID}.txt"
+      TICKET_TEXT="${HW5_PREFIX} ${HW5_WORD} pipeline ${CI_PIPELINE_ID}"
+
+      # Создаём заявку
+      printf '%s\n' "$TICKET_TEXT" > "service-data/$TICKET_NAME"
+
+      # Сохраняем эталон отдельно от архива
+      printf '%s\n' "$TICKET_TEXT" > control/expected.txt
+      printf '%s\n' "$TICKET_NAME" > control/ticket-name.txt
+
+      # Сохраняем контрольную сумму
+      sha256sum control/expected.txt > control/expected.sha256
+
+      # При специальном запуске имитируем потерю заявки
+      if [ "$HW5_OMIT_TICKET" = "true" ]; then
+        rm "service-data/$TICKET_NAME"
+      fi
+
+      # Создаём архив
+      ARCHIVE="artifacts/backup-${CI_PIPELINE_ID}.tar.gz"
+      tar -czf "$ARCHIVE" -C service-data .
+
+      # Фиксируем время создания архива в UTC
+      python3 -c 'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="seconds"))' > control/archive-created-at.txt
+
+      echo "Резервная копия создана:"
+      echo "$ARCHIVE"
+
+      echo "Номер заявки: $TICKET_NAME"
+      echo "Маркер: $TICKET_TEXT"
+      echo "SHA-256:"
+      cat control/expected.sha256
+      echo "Время создания архива (UTC):"
+      cat control/archive-created-at.txt
+
+  artifacts:
+    name: "hw5-backup-${CI_PIPELINE_ID}"
+    paths:
+      - artifacts/
+      - control/
+    expire_in: 7 days
+
+
+# Проверка восстановления
+restore-check:
+  stage: restore-check
+  image: python:3.12-alpine
+
+  needs:
+    - job: backup
+      artifacts: true
+
+  before_script:
+    - apk add --no-cache curl
+
+  script:
+    - |
+      set -eu
+
+      ARCHIVE="artifacts/backup-${CI_PIPELINE_ID}.tar.gz"
+
+      test -f "$ARCHIVE"
+
+      TICKET_NAME="$(cat control/ticket-name.txt)"
+
+      echo "Используем архив: $ARCHIVE"
+      echo "Ожидаемая заявка: $TICKET_NAME"
+
+      # Начало восстановления
+      START_EPOCH="$(date +%s)"
+
+      START_AT="$(python3 -c 'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="seconds"))')"
+
+      # Создаём чистый каталог
+      mkdir -p restored
+
+      # Распаковываем резервную копию
+      tar -xzf "$ARCHIVE" -C restored
+
+      # Запускаем отдельный HTTP-сервис
+      python3 -m http.server "$HW5_PORT" \
+        --bind 127.0.0.1 \
+        --directory restored > server.log 2>&1 &
+
+      SERVER_PID=$!
+
+      trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+
+      # Проверяем доступность главной страницы
+      ROOT_CODE=""
+
+      for attempt in $(seq 1 20); do
+        ROOT_CODE="$(curl -sS -o root-response.html -w '%{http_code}' "http://127.0.0.1:${HW5_PORT}/" || true)"
+
+        if [ "$ROOT_CODE" = "200" ]; then
+          break
+        fi
+
+        sleep 1
+      done
+
+      echo "Главная страница: HTTP $ROOT_CODE"
+
+      if [ "$ROOT_CODE" != "200" ]; then
+        cat server.log
+        exit 1
+      fi
+
+      # Запрашиваем ожидаемую заявку
+      HTTP_CODE="$(curl -sS -o response.txt -w '%{http_code}' "http://127.0.0.1:${HW5_PORT}/${TICKET_NAME}" || true)"
+
+      echo "Заявка: HTTP $HTTP_CODE"
+
+      # Проверяем наличие заявки
+      if [ "$HTTP_CODE" != "200" ]; then
+        echo "ОШИБКА: ожидаемая заявка отсутствует!"
+        cat response.txt
+        exit 1
+      fi
+
+      # Сравниваем содержимое
+      if ! cmp -s response.txt control/expected.txt; then
+        echo "ОШИБКА: содержимое заявки отличается от исходного!"
+        cat response.txt
+        exit 1
+      fi
+
+      # Проверяем SHA-256
+      EXPECTED_SHA="$(cut -d ' ' -f 1 control/expected.sha256)"
+      ACTUAL_SHA="$(sha256sum response.txt | cut -d ' ' -f 1)"
+
+      if [ "$EXPECTED_SHA" != "$ACTUAL_SHA" ]; then
+        echo "ОШИБКА: контрольные суммы не совпадают!"
+        exit 1
+      fi
+
+      # Фиксируем время успешного чтения
+      END_EPOCH="$(date +%s)"
+
+      READ_AT="$(python3 -c 'from datetime import datetime, timezone; print(datetime.now(timezone.utc).isoformat(timespec="seconds"))')"
+
+      ELAPSED=$((END_EPOCH - START_EPOCH))
+
+      echo "================================"
+      echo "ВОССТАНОВЛЕНИЕ УСПЕШНО"
+      echo "================================"
+
+      echo "Архив: $ARCHIVE"
+      echo "Номер заявки: $TICKET_NAME"
+      echo "Содержимое:"
+      cat response.txt
+
+      echo "Ожидаемый SHA-256: $EXPECTED_SHA"
+      echo "Полученный SHA-256: $ACTUAL_SHA"
+
+      echo "Начало восстановления (UTC): $START_AT"
+      echo "Успешное чтение (UTC): $READ_AT"
+      echo "Время восстановления: ${ELAPSED} секунд"
